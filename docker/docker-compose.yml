@@ -1,0 +1,90 @@
+# =============================================================================
+# AI Gateway – Docker Compose
+#
+# Services:
+#   gateway   – FastAPI AI Gateway
+#   qdrant    – Vector database
+# =============================================================================
+
+version: "3.9"
+
+# ---------------------------------------------------------------------------
+# Networks
+# ---------------------------------------------------------------------------
+networks:
+  ai-gateway-net:
+    driver: bridge
+
+# ---------------------------------------------------------------------------
+# Volumes
+# ---------------------------------------------------------------------------
+volumes:
+  qdrant_data:
+
+services:
+  # -------------------------------------------------------------------------
+  # Qdrant – Vector Database
+  # -------------------------------------------------------------------------
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: qdrant
+    restart: unless-stopped
+    # No host port binding: Qdrant is only accessed by the gateway container
+    # on the internal Docker network. Avoids exposing the vector DB to the EC2.
+    expose:
+      - "6333"
+      - "6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks:
+      - ai-gateway-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:6333/readyz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # -------------------------------------------------------------------------
+  # AI Gateway – FastAPI application
+  # -------------------------------------------------------------------------
+  gateway:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: ai-gateway
+    restart: unless-stopped
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    env_file:
+      - ../.env
+    environment:
+      # Override host-based addresses for Docker networking
+      - QDRANT_HOST=qdrant
+    networks:
+      - ai-gateway-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # -------------------------------------------------------------------------
+  # Prometheus  (optional – remove if not needed)
+  # -------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v2.51.2
+    container_name: prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    networks:
+      - ai-gateway-net
+    depends_on:
+      - gateway
