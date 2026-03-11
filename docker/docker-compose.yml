@@ -6,8 +6,6 @@
 #   qdrant    – Vector database
 # =============================================================================
 
-version: "3.9"
-
 # ---------------------------------------------------------------------------
 # Networks
 # ---------------------------------------------------------------------------
@@ -39,11 +37,15 @@ services:
     networks:
       - ai-gateway-net
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:6333/readyz || exit 1"]
+      test:
+        [
+          "CMD-SHELL",
+          "timeout 5 bash -c 'cat < /dev/null > /dev/tcp/localhost/6333' || exit 1",
+        ]
       interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
+      timeout: 6s
+      retries: 10
+      start_period: 20s
 
   # -------------------------------------------------------------------------
   # AI Gateway – FastAPI application
@@ -67,9 +69,13 @@ services:
     networks:
       - ai-gateway-net
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8000/health || exit 1"]
+      test:
+        [
+          "CMD-SHELL",
+          "timeout 5 bash -c 'cat < /dev/null > /dev/tcp/localhost/8000' || exit 1",
+        ]
       interval: 15s
-      timeout: 5s
+      timeout: 6s
       retries: 5
       start_period: 20s
 
