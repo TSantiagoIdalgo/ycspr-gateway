@@ -53,6 +53,7 @@ _SENSITIVE_CONTEXT_KEYS = {
     "swagger_services",
     "provider",
     "bitbucket_workspace",
+    "bitbucket_api_token",
     }
 
 
@@ -67,11 +68,10 @@ def _extract_jira_ctx(extra_context: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _extract_bb_ctx(extra_context: Dict[str, Any]) -> Dict[str, Any]:
-    """Return Bitbucket context: workspace slug + reuse Jira Atlassian credentials."""
+    """Return Bitbucket context: workspace + Bearer API token."""
     return {
         "bitbucket_workspace": extra_context.get("bitbucket_workspace"),
-        "jira_user_email":     extra_context.get("jira_user_email"),
-        "jira_api_token":      extra_context.get("jira_api_token"),
+        "bitbucket_api_token": extra_context.get("bitbucket_api_token"),
     }
 
 # ---------------------------------------------------------------------------

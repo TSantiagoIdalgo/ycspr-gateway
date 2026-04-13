@@ -55,8 +55,12 @@ class Settings(BaseSettings):
     # -------------------------------------------------------------------------
     # Bitbucket
     # -------------------------------------------------------------------------
-    BITBUCKET_WORKSPACE: Optional[str] = None          # e.g. mycompany (bitbucket.org/{workspace}/)
-    # Auth reuses JIRA_USER_EMAIL + JIRA_API_TOKEN — same Atlassian credentials
+    BITBUCKET_WORKSPACE: Optional[str] = None          # e.g. devycs (bitbucket.org/{workspace}/)
+    BITBUCKET_API_TOKEN: Optional[str] = None          # Bitbucket API token (Bearer).
+    # NOTE: Bitbucket Cloud uses its OWN API tokens, separate from the Atlassian
+    # API token used for Jira. Generate one at:
+    # https://bitbucket.org/account/settings/personal-access-tokens
+    # Required scopes: Repositories (Read), Pull requests (Read, Write)
 
     # -------------------------------------------------------------------------
     # Router / classifier

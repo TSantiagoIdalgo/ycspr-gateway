@@ -50,22 +50,27 @@ class BitbucketClient:
     def __init__(
         self,
         workspace: Optional[str] = None,
-        user_email: Optional[str] = None,
         api_token: Optional[str] = None,
     ):
         effective_workspace = workspace  or settings.BITBUCKET_WORKSPACE
-        effective_email     = user_email or settings.JIRA_USER_EMAIL
-        effective_token     = api_token  or settings.JIRA_API_TOKEN
+        effective_token     = api_token  or settings.BITBUCKET_API_TOKEN
 
-        if not all([effective_workspace, effective_email, effective_token]):
+        if not all([effective_workspace, effective_token]):
+            missing = []
+            if not effective_workspace:
+                missing.append("BITBUCKET_WORKSPACE")
+            if not effective_token:
+                missing.append("BITBUCKET_API_TOKEN")
             raise RuntimeError(
-                "Bitbucket is not configured. Set BITBUCKET_WORKSPACE in .env and ensure "
-                "JIRA_USER_EMAIL and JIRA_API_TOKEN are set (same Atlassian credentials)."
+                f"Bitbucket is not configured. Missing: {', '.join(missing)}. "
+                "Generate a Bitbucket API token at "
+                "https://bitbucket.org/account/settings/personal-access-tokens "
+                "(scopes: Repositories Read, Pull requests Read+Write)."
             )
         self._workspace = effective_workspace
         self._http = httpx.AsyncClient(
             timeout=30,
-            auth=(effective_email, effective_token),
+            headers={"Authorization": f"Bearer {effective_token}"},
         )
 
     # ------------------------------------------------------------------
@@ -236,8 +241,7 @@ def _client_from_ctx(ctx: Optional[Dict[str, Any]]) -> BitbucketClient:
     c = ctx or {}
     return BitbucketClient(
         workspace=c.get("bitbucket_workspace"),
-        user_email=c.get("jira_user_email"),
-        api_token=c.get("jira_api_token"),
+        api_token=c.get("bitbucket_api_token"),
     )
 
 

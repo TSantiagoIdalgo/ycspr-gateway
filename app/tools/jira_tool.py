@@ -854,12 +854,30 @@ class JiraCreateTicketTool(BaseTool):
                 except Exception as user_exc:
                     logger.warning("jira_create_ticket_assignee_error", error=str(user_exc))
 
-            # Story points: Jira Cloud uses customfield_10016
+            # Story points: Jira Cloud uses customfield_10016.
+            # We attempt with SP first; if Jira rejects the field (400) we
+            # retry without it so the ticket is still created.
+            sp_included = False
             if story_points is not None:
-                fields["story_points"] = story_points          # Jira Server field name
-                fields["customfield_10016"] = story_points     # Jira Cloud standard custom field
+                fields["customfield_10016"] = story_points
+                sp_included = True
 
-            created = await client.create_issue(fields)
+            try:
+                created = await client.create_issue(fields)
+            except Exception as first_exc:
+                # If the request failed and we included story points, retry
+                # without them (the project may not have the SP field enabled).
+                if sp_included and "400" in str(first_exc):
+                    logger.warning(
+                        "jira_create_ticket_sp_fallback",
+                        error=str(first_exc),
+                    )
+                    fields.pop("customfield_10016", None)
+                    sp_included = False
+                    created = await client.create_issue(fields)
+                else:
+                    raise
+
             issue_key = created.get("key", "")
 
             TOOL_CALLS_TOTAL.labels(tool_name=self.name, status="success").inc()
@@ -873,7 +891,10 @@ class JiraCreateTicketTool(BaseTool):
                 "priority": priority,
                 "url": f"{base_url}/browse/{issue_key}" if issue_key else "",
                 "assignee_resolved": bool(assignee and "assignee" in fields),
-                "story_points": story_points,
+                "story_points_set": sp_included,
+                "story_points_requested": story_points,
+                "note": None if sp_included or story_points is None else
+                        "Story points no pudieron asignarse: el campo no está habilitado en este proyecto.",
             }
         except Exception as exc:
             TOOL_CALLS_TOTAL.labels(tool_name=self.name, status="error").inc()
