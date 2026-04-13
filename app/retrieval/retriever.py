@@ -44,7 +44,7 @@ _SCROLL_ALL_MAX = 30
 class RAGRetriever:
     """Retrieve and format context from the vector store."""
 
-    def __init__(self, top_k: int = 10, score_threshold: float = 0.55):
+    def __init__(self, top_k: int = 12, score_threshold: float = 0.50):
         self.top_k = top_k
         self.score_threshold = score_threshold
 

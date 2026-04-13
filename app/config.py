@@ -65,16 +65,27 @@ class Settings(BaseSettings):
     INTERNAL_KEYWORDS: List[str] = [
         # Jira / project tracking
         "jira", "ticket", "bug", "sprint", "backlog", "historia", "story",
-        "tarea", "issue", "yib",
+        "tarea", "issue", "yib", "yatt", "patt", "kio",
+        "crear ticket", "crea un ticket", "nuevo ticket", "abrir ticket", "create ticket",
+        "crear tarea", "registrar bug", "crear historia",
+        "epic", "epica", "épica", "iniciativa",
+        "sprint activo", "sprint actual", "sprint corriente",
+        "resumen del proyecto", "estadísticas del proyecto",
         # API / docs
         "swagger", "openapi", "endpoint", "api", "postman",
+        "ruta", "rutas", "route", "routes",
+        "base url", "base_url", "host del api",
+        "parámetros del endpoint", "request body", "response schema",
         # Code / repos
         "bitbucket", "git", "repo", "repositorio", "repository",
-        "branch", "pull request", "pr",
+        "branch", "branches", "rama", "ramas",
+        "pull request", "pr", "merge request",
+        "crear pr", "crea un pr", "abrir pr", "create pr", "open pr",
+        "commit", "commits", "diff", "cambios del pr",
         # CI/CD / infra
         "pipeline", "deploy", "deployment", "ci/cd", "jenkins", "github actions",
         "kubernetes", "k8s", "docker", "infra", "infrastructure",
-        "production", "staging", "ambiente",
+        "production", "staging", "ambiente", "build", "ci",
         # Docs / internal knowledge
         "confluence", "docs", "documentation", "documentacion", "wiki",
         "manual", "runbook",

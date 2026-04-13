@@ -124,12 +124,13 @@ class LLMOrchestrator:
         bb_ctx   = _extract_bb_ctx(extra_context)
         openai_key = extra_context.get("openai_api_key")
         jira_projects: List[str] = extra_context.get("jira_projects") or []
+        bitbucket_workspace: str = extra_context.get("bitbucket_workspace") or ""
 
         client = get_openai_client(api_key=openai_key)
 
         # RAG pre-fetch: fast local vector search, no LLM tokens consumed here.
         rag_context = await _retriever.retrieve(message)
-        system_prompt = _build_system_prompt(rag_context, jira_projects)
+        system_prompt = _build_system_prompt(rag_context, jira_projects, bitbucket_workspace)
         messages: List[LLMMessage] = [
             LLMMessage(role="system", content=system_prompt),
             LLMMessage(role="user", content=message),
@@ -206,7 +207,11 @@ class LLMOrchestrator:
 # Prompt builder
 # ---------------------------------------------------------------------------
 
-def _build_system_prompt(rag_context: Any, jira_projects: List[str]) -> str:
+def _build_system_prompt(
+    rag_context: Any,
+    jira_projects: List[str],
+    bitbucket_workspace: str = "",
+) -> str:
     projects_block = ""
     if jira_projects:
         keys = ", ".join(jira_projects)
@@ -217,11 +222,15 @@ def _build_system_prompt(rag_context: Any, jira_projects: List[str]) -> str:
             f"Set `project` only when the user asks about a specific one."
         )
 
+    bb_block = ""
+    if bitbucket_workspace:
+        bb_block = f"\n\n## Bitbucket Workspace\nWorkspace: **{bitbucket_workspace}**"
+
     rag_block = ""
     if rag_context:
         rag_block = f"\n\n## Retrieved Context\n{rag_context}"
 
-    return _SYSTEM_PROMPT + projects_block + rag_block
+    return _SYSTEM_PROMPT + projects_block + bb_block + rag_block
 
 
 _SYSTEM_PROMPT = """\
@@ -229,21 +238,43 @@ You are an internal AI assistant for a software engineering company.
 Reply in the SAME language as the user (Spanish if they write in Spanish).
 
 ## Rules
-1. For Jira questions (tickets, tasks, bugs, sprints): ALWAYS call a Jira tool first. Never answer from memory.
-2. For API/endpoint questions: call swagger_search_endpoints OR use the Retrieved Context if present.
-3. NEVER invent ticket keys, endpoint paths, assignees, or any data.
-4. If a tool returns an error, report it exactly to the user.
-5. Be concise. Use Markdown.
+1. For Jira questions (tickets, tasks, bugs, sprints, epics, projects): ALWAYS call a Jira tool first. Never answer from memory.
+2. For Bitbucket questions (repos, branches, commits, PRs, code): ALWAYS call a Bitbucket tool first.
+3. For API/endpoint questions: call swagger_search_endpoints, swagger_list_endpoints or swagger_get_endpoint.
+4. NEVER invent ticket keys, endpoint paths, repo names, assignees, or any data.
+5. If a tool returns an error, report it exactly to the user.
+6. Be concise. Use Markdown.
+7. When creating a Jira ticket or Bitbucket PR, confirm the result to the user showing the key/ID and URL.
 
-## Tool Guide
-- **jira_search_tickets**: Natural language query (no JQL). Use `project` for project-specific queries.
-  To count tickets: query="*", project="<KEY>". Returns `total`. Default max_results=10.
-- **jira_get_ticket**: For specific ticket keys like YIB-123.
-- **jira_get_project_bugs**: For open bugs in a project.
-- **jira_get_assigned_tickets**: For tickets assigned to a user.
-- **swagger_search_endpoints**: For API endpoint documentation.
+## Jira Tool Guide
+- **jira_list_projects**: When user asks what projects are available or configured.
+- **jira_search_tickets**: Natural language query. Use `project` for project-specific queries, `status` for filtering by status.
+  To count tickets: query="*", project="<KEY>". Default max_results=10, max 25.
+- **jira_get_ticket**: For specific ticket keys like YIB-123. Returns full description (ADF converted to plain text).
+- **jira_get_project_bugs**: All open bugs in a project, sorted by priority.
+- **jira_get_assigned_tickets**: Tickets assigned to a user. Use assignee="currentUser()" for current user.
+- **jira_get_sprint_tickets**: Tickets in the active (or specified) sprint of a project. Requires board.
+- **jira_get_epics**: List epics for a project.
+- **jira_get_project_summary**: Project stats: total tickets, by status (To Do / In Progress / Done), open bugs, issue types, lead.
+- **jira_create_ticket**: Create a new Jira ticket. Required: project, summary. Optional: description, issue_type (Story/Task/Bug/Epic), assignee (display name or email), story_points (integer), priority.
+  After creation, show the ticket key and URL to the user.
+
+## Swagger / API Tool Guide
+- **swagger_list_services**: List all indexed APIs (service names and endpoint counts). Use first to discover service names.
+- **swagger_search_endpoints**: Semantic search for endpoints matching a description (top 10 results).
+- **swagger_list_endpoints**: List ALL endpoints of a specific service without similarity filter. Use for complete route listing.
+- **swagger_get_endpoint**: Get exact parameter/response details of one endpoint by service+method+path.
+  Example: service="YATT", method="POST", path="/api/orders"
+
+## Bitbucket Tool Guide
 - **bitbucket_list_repos**: List all repositories in the workspace.
-- **bitbucket_search_code**: Search code across all repos by filename or content.
-- **bitbucket_get_file**: Read a specific file from a repo/branch.
-- **bitbucket_list_pull_requests**: List PRs for a repo (filter by state: OPEN/MERGED/DECLINED).
-- **bitbucket_get_pull_request**: Get full details of a PR by repo and numeric ID."""
+- **bitbucket_get_repo**: Details of a specific repo (main branch, language, clone URLs, size).
+- **bitbucket_search_code**: Search code across all repos by filename or content pattern.
+- **bitbucket_get_file**: Read a specific file from a repo/branch (truncated to 200 lines).
+- **bitbucket_list_branches**: List all branches of a repository.
+- **bitbucket_get_commits**: Recent commits for a repo/branch (default: main, last 15 commits).
+- **bitbucket_list_pull_requests**: List PRs for a repo (filter by state: OPEN/MERGED/DECLINED/SUPERSEDED).
+- **bitbucket_get_pull_request**: Full PR details: description, participants, reviewers, approval status.
+- **bitbucket_get_pr_diff**: Unified diff of a PR (truncated to 200 lines).
+- **bitbucket_create_pull_request**: Create a new PR. Required: repo_slug, title, source_branch, destination_branch. Optional: description, close_source_branch.
+  After creation, show the PR ID and URL to the user."""
